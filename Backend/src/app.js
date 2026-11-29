@@ -1,0 +1,72 @@
+/**
+ * Express application setup.
+ *
+ * PHASE TOUCHPOINT (Backend_Roadmap.md §2.3):
+ *   This is the ONLY shared file modified when a new phase is added, together
+ *   with `prisma/schema.prisma` and `.env.example`. Each phase appends exactly
+ *   one route mount below and nothing else. Previous controllers and routes are
+ *   never refactored.
+ *
+ * Layer discipline: Route → Controller → Service → Prisma/Utils.
+ * This file wires transport concerns only; it contains no business logic.
+ */
+
+'use strict';
+
+const express = require('express');
+const cors = require('cors');
+
+const env = require('./config/env');
+const { notFound, errorHandler } = require('./middlewares/error.middleware');
+
+const app = express();
+
+// --- Core middleware ---------------------------------------------------------
+app.disable('x-powered-by');
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Same-origin / server-to-server requests have no Origin header.
+      if (!origin) return callback(null, true);
+      if (env.corsOrigins.includes(origin)) return callback(null, true);
+      return callback(new Error(`Origin not allowed by CORS: ${origin}`));
+    },
+    credentials: true,
+  }),
+);
+
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+// --- Health ------------------------------------------------------------------
+const { checkDatabaseConnection } = require('./config/db');
+
+/**
+ * GET /api/health — JSON DB health check (Phase 0 verified endpoint).
+ */
+app.get('/api/health', async (req, res) => {
+  const db = await checkDatabaseConnection();
+  res.status(db.connected ? 200 : 503).json({
+    status: db.connected ? 'ok' : 'degraded',
+    service: 'bhumi-backend',
+    environment: env.nodeEnv,
+    database: db,
+    uptimeSeconds: Math.round(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// --- API route mounts (one per phase) ----------------------------------------
+// Phase 1: app.use('/api/auth',      require('./routes/auth.routes'));
+// Phase 3: app.use('/api/citizen',   require('./routes/citizen.routes'));
+// Phase 4: app.use('/api/registrar', require('./routes/registrar.routes'));
+// Phase 5: app.use('/api/payments',  require('./routes/payment.routes'));
+// Phase 6: app.use('/api/verify',    require('./routes/public.routes'));
+// Phase 7: app.use('/api/hq',        require('./routes/hq.routes'));
+
+// --- Terminal middleware -----------------------------------------------------
+app.use(notFound);
+app.use(errorHandler);
+
+module.exports = app;

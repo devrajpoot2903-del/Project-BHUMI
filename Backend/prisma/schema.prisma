@@ -1,0 +1,55 @@
+// =============================================================================
+// B.H.U.M.I. — Prisma Schema
+// =============================================================================
+// Single source of truth for all PostgreSQL tables.
+//
+// PHASE DISCIPLINE (Rules.md §6.2, Backend_Roadmap.md §2):
+//   * Additive changes only — new models, new enums, or optional (?) fields.
+//   * Never rename or drop a column created in an earlier phase.
+//   * Only the Database Lead runs `prisma migrate dev`. Everyone else runs
+//     `prisma generate` after pulling.
+//
+// PHASE 0 (this file): base `Role` enum + `User` model only.
+// Everything else arrives in Phases 1–6.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// Roles — exactly three, per Rules.md §5. No ADMIN role.
+// -----------------------------------------------------------------------------
+enum Role {
+  CITIZEN
+  REGISTRAR
+  HQ
+}
+
+// -----------------------------------------------------------------------------
+// User — Phase 0 baseline (email/password identity for all three roles).
+//
+// Phase 1 will ADD the following optional fields (additive only):
+//   password String?            (made optional for Google OAuth citizens)
+//   googleId String? @unique
+//   phone String?
+//   resetPasswordToken String?
+//   resetPasswordExpiry DateTime?
+//   isActive Boolean @default(true)
+// -----------------------------------------------------------------------------
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      Role     @default(CITIZEN)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
